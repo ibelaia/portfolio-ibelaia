@@ -24,6 +24,8 @@ interface NavbarProps {
   siteName?: string;
 }
 
+const DEFAULT_PERSONAL_SITE_URL = 'https://personal-website-ten-alpha-82.vercel.app';
+
 export const Navbar: React.FC<NavbarProps> = ({ siteName: initialSiteName }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [siteName, setSiteName] = useState(initialSiteName || 'IbeLaia.Dev');
@@ -31,7 +33,7 @@ export const Navbar: React.FC<NavbarProps> = ({ siteName: initialSiteName }) => 
   const { language, setLanguage, t } = useApp();
 
   const personalSiteUrl =
-    process.env.NEXT_PUBLIC_PERSONAL_SITE_URL || 'http://localhost:8000';
+    process.env.NEXT_PUBLIC_PERSONAL_SITE_URL || DEFAULT_PERSONAL_SITE_URL;
 
   const fetchSiteName = useCallback(async () => {
     try {
@@ -265,6 +267,7 @@ export const Navbar: React.FC<NavbarProps> = ({ siteName: initialSiteName }) => 
                   href={personalSiteUrl}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() => setIsOpen(false)}
                   className="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/5 transition-all cursor-pointer"
                 >
                   <div className="flex items-center gap-3">

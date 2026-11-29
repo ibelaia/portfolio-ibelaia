@@ -18,6 +18,8 @@ const ABOUT_SYNC_CHANNEL = 'portfolio-sync-about';
 const ADMIN_SYNC_CHANNEL = 'portfolio-admin-sync';
 const ABOUT_STORAGE_KEY = 'portfolio_about_settings';
 const ABOUT_BILINGUAL_STORAGE_KEY = 'portfolio_about_bilingual';
+const DEFAULT_PERSONAL_SITE_URL =
+  'https://personal-website-ten-alpha-82.vercel.app';
 
 type LangCode = 'en' | 'id';
 
@@ -179,6 +181,9 @@ export default function AboutPage() {
   const [lang, setLang] = useState<LangCode>(() =>
     resolveLangFromContext(appContext)
   );
+
+  const personalSiteUrl =
+    process.env.NEXT_PUBLIC_PERSONAL_SITE_URL || DEFAULT_PERSONAL_SITE_URL;
 
   useEffect(() => {
     setLang(resolveLangFromContext(appContext));
@@ -542,7 +547,9 @@ export default function AboutPage() {
             </a>
 
             <a
-              href={data.contact_btn_link}
+              href={personalSiteUrl}
+              target="_blank"
+              rel="noopener noreferrer"
               className="px-4 py-2.5 rounded-xl bg-accent hover:opacity-90 text-slate-950 font-bold text-xs flex items-center gap-2 transition-all shadow-md active:scale-95"
             >
               <User size={14} />

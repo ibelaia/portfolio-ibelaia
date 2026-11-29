@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import Link from 'next/link';
 import {
   GraduationCap,
   Code2,
@@ -14,9 +13,15 @@ import {
 import GlassCard from '../ui/GlassCard';
 import { useApp } from '@/context/AppContext';
 
+const DEFAULT_PERSONAL_SITE_URL =
+  'https://personal-website-ten-alpha-82.vercel.app';
+
 export const AboutSection: React.FC = () => {
   const { t } = useApp();
   const [syncTick, setSyncTick] = useState(0);
+
+  const personalSiteUrl =
+    process.env.NEXT_PUBLIC_PERSONAL_SITE_URL || DEFAULT_PERSONAL_SITE_URL;
 
   useEffect(() => {
     void syncTick;
@@ -95,14 +100,16 @@ export const AboutSection: React.FC = () => {
                 <ArrowRight size={13} />
               </a>
 
-              <Link
-                href="/about"
+              <a
+                href={personalSiteUrl}
+                target="_blank"
+                rel="noopener noreferrer"
                 className="px-4 py-2 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 text-purple-200 border border-purple-500/30 text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer"
               >
                 <User size={14} />
                 {t('About Me', 'Tentang Saya')}
                 <ArrowRight size={13} />
-              </Link>
+              </a>
             </div>
           </GlassCard>
         </div>
