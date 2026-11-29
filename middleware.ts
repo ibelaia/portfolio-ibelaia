@@ -1,13 +1,15 @@
-import { clerkMiddleware } from '@clerk/nextjs/server';
+import { NextResponse } from 'next/server';
+import type { NextRequest } from 'next/server';
 
-export default clerkMiddleware();
+export function middleware(_request: NextRequest) {
+  return NextResponse.next();
+}
 
 export const config = {
   matcher: [
     // Lewati file statis Next.js kecuali yang dicari di parameter URL
     '/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)',
-    // Selalu jalankan untuk rute API dan Clerk proxy (2 garis bawah)
+    // Selalu jalankan untuk rute API
     '/(api|trpc)(.*)',
-    '/__clerk/:path*',
   ],
 };
