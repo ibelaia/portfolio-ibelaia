@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   ArrowLeft,
+  ArrowRight,
   Mail,
   Lock,
   Eye,
@@ -17,7 +18,11 @@ import { supabase } from '@/lib/supabase';
 const AUTH_SYNC_CHANNEL = 'portfolio-sync-auth';
 const ACCESS_TOKEN_COOKIE = 'sb-access-token';
 const USER_EMAIL_COOKIE = 'sb-user-email';
-const COOKIE_MAX_AGE = 60 * 60 * 24 * 7; // 7 hari
+const REMEMBER_ME_KEY = 'portfolio-remember-me';
+const REMEMBERED_EMAIL_KEY = 'portfolio-remembered-email';
+
+const DEFAULT_COOKIE_MAX_AGE = 60 * 60 * 24 * 7; // 7 hari
+const EXTENDED_COOKIE_MAX_AGE = 60 * 60 * 24 * 30; // 30 hari
 
 export default function LoginPage() {
   const router = useRouter();
@@ -26,8 +31,24 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      const savedRemember = localStorage.getItem(REMEMBER_ME_KEY);
+      if (savedRemember !== null) {
+        setRememberMe(savedRemember === 'true');
+      }
+      const savedEmail = localStorage.getItem(REMEMBERED_EMAIL_KEY);
+      if (savedEmail) {
+        setEmail(savedEmail);
+      }
+    } catch {
+      // Abaikan jika localStorage tidak tersedia
+    }
+  }, []);
 
   const broadcastAuthSync = useCallback((status: 'signed_in' | 'ready') => {
     const eventDetail = {
@@ -56,29 +77,36 @@ export default function LoginPage() {
   }, []);
 
   const syncSessionCookies = useCallback(
-    (accessToken: string | null, userEmail?: string | null) => {
+    (
+      accessToken: string | null,
+      userEmail?: string | null,
+      persist30Days: boolean = rememberMe
+    ) => {
       if (typeof document === 'undefined') return;
 
       const isSecure =
         typeof window !== 'undefined' && window.location.protocol === 'https:';
       const secureAttr = isSecure ? '; Secure' : '';
+      const maxAge = persist30Days
+        ? EXTENDED_COOKIE_MAX_AGE
+        : DEFAULT_COOKIE_MAX_AGE;
 
       if (accessToken) {
         document.cookie = `${ACCESS_TOKEN_COOKIE}=${encodeURIComponent(
           accessToken
-        )}; path=/; max-age=${COOKIE_MAX_AGE}; SameSite=Lax${secureAttr}`;
+        )}; path=/; max-age=${maxAge}; SameSite=Lax${secureAttr}`;
 
         if (userEmail) {
           document.cookie = `${USER_EMAIL_COOKIE}=${encodeURIComponent(
             userEmail
-          )}; path=/; max-age=${COOKIE_MAX_AGE}; SameSite=Lax${secureAttr}`;
+          )}; path=/; max-age=${maxAge}; SameSite=Lax${secureAttr}`;
         }
       } else {
         document.cookie = `${ACCESS_TOKEN_COOKIE}=; path=/; max-age=0; SameSite=Lax${secureAttr}`;
         document.cookie = `${USER_EMAIL_COOKIE}=; path=/; max-age=0; SameSite=Lax${secureAttr}`;
       }
     },
-    []
+    [rememberMe]
   );
 
   useEffect(() => {
@@ -100,7 +128,11 @@ export default function LoginPage() {
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (!isMounted) return;
       if (session) {
-        syncSessionCookies(session.access_token, session.user?.email ?? null);
+        syncSessionCookies(
+          session.access_token,
+          session.user?.email ?? null,
+          rememberMe
+        );
         broadcastAuthSync('signed_in');
         router.replace('/dashboard');
         router.refresh();
@@ -118,7 +150,11 @@ export default function LoginPage() {
           event === 'INITIAL_SESSION') &&
         session
       ) {
-        syncSessionCookies(session.access_token, session.user?.email ?? null);
+        syncSessionCookies(
+          session.access_token,
+          session.user?.email ?? null,
+          rememberMe
+        );
         if (event === 'SIGNED_IN') {
           broadcastAuthSync('signed_in');
           router.replace('/dashboard');
@@ -133,23 +169,36 @@ export default function LoginPage() {
       isMounted = false;
       subscription.unsubscribe();
     };
-  }, [broadcastAuthSync, syncSessionCookies, router]);
+  }, [broadcastAuthSync, syncSessionCookies, rememberMe, router]);
 
   const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setErrorMsg(null);
     setLoading(true);
 
+    const normalizedEmail = email.trim();
+
+    try {
+      localStorage.setItem(REMEMBER_ME_KEY, String(rememberMe));
+      if (rememberMe) {
+        localStorage.setItem(REMEMBERED_EMAIL_KEY, normalizedEmail);
+      } else {
+        localStorage.removeItem(REMEMBERED_EMAIL_KEY);
+      }
+    } catch {
+      // Abaikan jika localStorage diblokir
+    }
+
     try {
       const { data, error } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
+        email: normalizedEmail,
         password,
       });
 
       if (error) {
         setErrorMsg(
           error.message === 'Invalid login credentials'
-            ? 'Email atau password salah.'
+            ? 'Email atau kata sandi salah.'
             : error.message
         );
         return;
@@ -158,7 +207,8 @@ export default function LoginPage() {
       if (data.session) {
         syncSessionCookies(
           data.session.access_token,
-          data.session.user?.email ?? email.trim()
+          data.session.user?.email ?? normalizedEmail,
+          rememberMe
         );
         broadcastAuthSync('signed_in');
         router.replace('/dashboard');
@@ -172,37 +222,26 @@ export default function LoginPage() {
   };
 
   return (
-    <main className="min-h-screen bg-[#07090e] text-slate-200 flex flex-col items-center justify-center p-4">
-      {/* Tombol Kembali ke Website */}
-      <div className="absolute top-6 left-6">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2 text-xs font-mono text-slate-400 hover:text-accent transition-colors"
-        >
-          <ArrowLeft size={13} />
-          <span>Kembali ke Website</span>
-        </Link>
-      </div>
-
-      {/* Box Card Container */}
-      <div className="w-full max-w-md flex flex-col items-center space-y-6">
-        <div className="text-center space-y-2">
-          <div className="w-10 h-10 rounded-xl bg-accent/20 border border-accent/30 text-accent font-bold flex items-center justify-center mx-auto text-sm font-mono shadow-lg">
+    <main className="min-h-screen bg-[#07090e] text-slate-200 flex items-center justify-center p-4">
+      {/* Unified Auth Card */}
+      <div className="w-full max-w-md bg-[#0b0e17] border border-[var(--card-border)] rounded-2xl p-7 sm:p-9 shadow-2xl space-y-6">
+        {/* Card Header */}
+        <div className="text-center space-y-2.5">
+          <div className="w-11 h-11 rounded-xl bg-accent/20 border border-accent/30 text-accent font-bold flex items-center justify-center mx-auto text-sm font-mono shadow-lg">
             IB
           </div>
-          <h1 className="text-2xl font-extrabold text-[var(--text-main)] tracking-tight">
-            Admin Console
-          </h1>
-          <p className="text-xs text-[var(--text-muted)]">
-            Masuk untuk mengelola portofolio
-          </p>
+          <div className="space-y-1">
+            <h1 className="text-2xl font-extrabold text-[var(--text-main)] tracking-tight">
+              Admin <span className="text-accent">Console</span>
+            </h1>
+            <p className="text-xs text-[var(--text-muted)]">
+              Masuk untuk mengelola konten portofolio
+            </p>
+          </div>
         </div>
 
-        {/* Supabase Auth Form Card */}
-        <form
-          onSubmit={handleLogin}
-          className="w-full bg-[#0b0e17] border border-[var(--card-border)] rounded-2xl p-6 sm:p-8 space-y-5 shadow-2xl"
-        >
+        {/* Form */}
+        <form onSubmit={handleLogin} className="space-y-4">
           {errorMsg && (
             <div className="flex items-start gap-2.5 p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-xs">
               <AlertCircle
@@ -213,12 +252,13 @@ export default function LoginPage() {
             </div>
           )}
 
+          {/* Email */}
           <div className="space-y-1.5">
             <label
               htmlFor="email"
               className="block text-xs font-semibold text-slate-200"
             >
-              Email Admin
+              Email Administrator
             </label>
             <div className="relative">
               <Mail
@@ -238,12 +278,13 @@ export default function LoginPage() {
             </div>
           </div>
 
+          {/* Password */}
           <div className="space-y-1.5">
             <label
               htmlFor="password"
               className="block text-xs font-semibold text-slate-200"
             >
-              Password
+              Kata Sandi
             </label>
             <div className="relative">
               <Lock
@@ -257,7 +298,7 @@ export default function LoginPage() {
                 autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
+                placeholder="Masukkan kata sandi"
                 className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-[#121824] border border-[var(--card-border)] text-sm text-white placeholder-slate-400 focus:outline-none focus:border-accent transition-colors"
               />
               <button
@@ -280,10 +321,28 @@ export default function LoginPage() {
             </div>
           </div>
 
+          {/* Ingat Saya */}
+          <div className="pt-0.5">
+            <label
+              htmlFor="rememberMe"
+              className="inline-flex items-center gap-2.5 text-xs text-slate-300 hover:text-white transition-colors cursor-pointer select-none"
+            >
+              <input
+                id="rememberMe"
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+                className="w-4 h-4 rounded border border-[var(--card-border)] bg-[#121824] accent-[var(--accent)] cursor-pointer"
+              />
+              <span>Ingat Saya (30 Hari)</span>
+            </label>
+          </div>
+
+          {/* Submit Button */}
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-2.5 px-4 rounded-xl bg-accent hover:opacity-90 disabled:opacity-50 text-slate-950 font-bold text-sm transition-all flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full py-2.5 px-4 rounded-xl bg-accent hover:opacity-90 disabled:opacity-50 text-slate-950 font-bold text-sm transition-all flex items-center justify-center gap-2 shadow-lg cursor-pointer"
           >
             {loading ? (
               <>
@@ -291,10 +350,24 @@ export default function LoginPage() {
                 <span>Memverifikasi...</span>
               </>
             ) : (
-              <span>Masuk ke Dashboard</span>
+              <>
+                <span>Masuk ke Dashboard</span>
+                <ArrowRight size={15} />
+              </>
             )}
           </button>
         </form>
+
+        {/* Footer Link */}
+        <div className="pt-1 text-center">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 text-xs font-mono text-slate-400 hover:text-accent transition-colors"
+          >
+            <ArrowLeft size={13} />
+            <span>Kembali ke Website Utama</span>
+          </Link>
+        </div>
       </div>
     </main>
   );
