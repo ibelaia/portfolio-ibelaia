@@ -37,8 +37,7 @@ interface HomeData {
   site_tagline: string;
 }
 
-const DEFAULT_PROFILE_PHOTO =
-  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80';
+const DEFAULT_PROFILE_PHOTO = '/assets/avatar.jpg';
 
 const HIDDEN_LEGACY_SUBTITLES = new Set([
   'membangun produk digital modern dengan arsitektur bersih',
@@ -58,7 +57,7 @@ const INITIAL_HOME_DATA: HomeData = {
   title: 'Ibe Laia',
   subtitle: '',
   subtitle_id: '',
-  highlight_text: 'Full-Stack Developer',
+  highlight_text: 'Software Developer',
   highlight_text_id: 'Software Developer',
   description:
     'I build modern, responsive, and scalable web applications with clean code, reliable databases, and thoughtful user experiences.',
@@ -71,8 +70,8 @@ const INITIAL_HOME_DATA: HomeData = {
   secondary_btn_text_id: 'Hubungi Saya',
   secondary_btn_link: '/contact',
   profile_photo_url: DEFAULT_PROFILE_PHOTO,
-  projects_completed: 4,
-  happy_clients: 6,
+  projects_completed: 5,
+  happy_clients: 5,
   years_experience: 8,
   availability_status: 'Available for Hire',
   location: 'Surabaya, Indonesia',
@@ -176,6 +175,7 @@ export default function HomePage() {
   const [data, setData] = useState<HomeData>(INITIAL_HOME_DATA);
   const [photoFailed, setPhotoFailed] = useState(false);
   const [lang, setLang] = useState<LangCode>('en');
+  const [isHydrating, setIsHydrating] = useState(true);
 
   const applyHomePayload = useCallback(
     (
@@ -361,6 +361,7 @@ export default function HomePage() {
     };
 
     syncLanguageState();
+    applyHomePayload();
 
     let domObserver: MutationObserver | null = null;
     if (typeof window !== 'undefined' && 'MutationObserver' in window) {
@@ -379,8 +380,6 @@ export default function HomePage() {
     }
 
     async function fetchNeonHomeData() {
-      applyHomePayload();
-
       let liveProjectsCount: number | undefined;
       let liveAchievementsCount: number | undefined;
       let homeRow: Record<string, any> = {};
@@ -427,6 +426,10 @@ export default function HomePage() {
       } catch (err) {
         if (isMounted) {
           console.warn('Gagal memuat home data dari Neon API:', err);
+        }
+      } finally {
+        if (isMounted) {
+          setIsHydrating(false);
         }
       }
     }
@@ -628,12 +631,16 @@ export default function HomePage() {
               <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-accent/30 to-purple-500/30 blur-xl -z-10" />
 
               <div className="w-full h-full rounded-full overflow-hidden border-2 border-accent/30 bg-[var(--bg-primary)] shadow-2xl">
-                <img
-                  src={activePhotoSrc}
-                  alt={data.title}
-                  className="w-full h-full object-cover"
-                  onError={() => setPhotoFailed(true)}
-                />
+                {isHydrating ? (
+                  <div className="w-full h-full animate-pulse bg-white/5" />
+                ) : (
+                  <img
+                    src={activePhotoSrc}
+                    alt={data.title}
+                    className="w-full h-full object-cover"
+                    onError={() => setPhotoFailed(true)}
+                  />
+                )}
               </div>
 
               <div className="absolute -top-1 -right-2 sm:-top-2 sm:-right-4 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl bg-[var(--card-bg)] border border-[var(--card-border)] backdrop-blur-md shadow-xl flex items-center gap-1.5 text-[10px] sm:text-[11px] font-mono">
@@ -671,23 +678,38 @@ export default function HomePage() {
               <h1 className="text-2xl sm:text-4xl lg:text-5xl font-black tracking-tight leading-tight">
                 {data.title}
               </h1>
-              <p className="text-base sm:text-xl lg:text-2xl font-bold text-accent font-mono tracking-wide">
-                {displayHighlight} {ui.achievementsSuffix}
-              </p>
+              {isHydrating ? (
+                <div className="h-7 w-56 rounded-lg bg-white/5 animate-pulse mx-auto lg:mx-0" />
+              ) : (
+                <p className="text-base sm:text-xl lg:text-2xl font-bold text-accent font-mono tracking-wide">
+                  {displayHighlight} {ui.achievementsSuffix}
+                </p>
+              )}
             </div>
 
-            <p className="text-xs sm:text-sm lg:text-base text-[var(--text-muted)] max-w-xl leading-relaxed mx-auto lg:mx-0">
-              {displayDescription}
-            </p>
+            {isHydrating ? (
+              <div className="space-y-2 max-w-xl mx-auto lg:mx-0">
+                <div className="h-4 w-full rounded bg-white/5 animate-pulse" />
+                <div className="h-4 w-4/5 rounded bg-white/5 animate-pulse mx-auto lg:mx-0" />
+              </div>
+            ) : (
+              <p className="text-xs sm:text-sm lg:text-base text-[var(--text-muted)] max-w-xl leading-relaxed mx-auto lg:mx-0">
+                {displayDescription}
+              </p>
+            )}
 
             {/* Statistik */}
             <div className="grid grid-cols-2 gap-3 pt-1 max-w-md mx-auto lg:mx-0">
               <div className="flex items-center gap-3 px-4 py-3 rounded-2xl bg-[var(--bg-primary)] border border-[var(--card-border)] text-xs font-mono shadow-inner">
                 <FolderGit2 size={18} className="text-emerald-400 shrink-0" />
                 <div className="text-left">
-                  <span className="font-bold text-sm sm:text-base block">
-                    {data.projects_completed}+
-                  </span>
+                  {isHydrating ? (
+                    <div className="h-5 w-8 rounded bg-white/5 animate-pulse mb-0.5" />
+                  ) : (
+                    <span className="font-bold text-sm sm:text-base block">
+                      {data.projects_completed}+
+                    </span>
+                  )}
                   <span className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
                     {ui.projectsLabel}
                   </span>
@@ -697,9 +719,13 @@ export default function HomePage() {
               <div className="flex items-center gap-3 px-4 py-3 rounded-2xl bg-[var(--bg-primary)] border border-[var(--card-border)] text-xs font-mono shadow-inner">
                 <Award size={18} className="text-purple-400 shrink-0" />
                 <div className="text-left">
-                  <span className="font-bold text-sm sm:text-base block">
-                    {data.happy_clients}+
-                  </span>
+                  {isHydrating ? (
+                    <div className="h-5 w-8 rounded bg-white/5 animate-pulse mb-0.5" />
+                  ) : (
+                    <span className="font-bold text-sm sm:text-base block">
+                      {data.happy_clients}+
+                    </span>
+                  )}
                   <span className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
                     {ui.achievementsLabel}
                   </span>
