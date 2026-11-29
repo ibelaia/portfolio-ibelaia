@@ -3,10 +3,21 @@
 import React, { useEffect, useRef, useCallback, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Mail, Lock, Loader2, AlertCircle } from 'lucide-react';
+import {
+  ArrowLeft,
+  Mail,
+  Lock,
+  Eye,
+  EyeOff,
+  Loader2,
+  AlertCircle,
+} from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 
 const AUTH_SYNC_CHANNEL = 'portfolio-sync-auth';
+const ACCESS_TOKEN_COOKIE = 'sb-access-token';
+const USER_EMAIL_COOKIE = 'sb-user-email';
+const COOKIE_MAX_AGE = 60 * 60 * 24 * 7; // 7 hari
 
 export default function LoginPage() {
   const router = useRouter();
@@ -14,6 +25,7 @@ export default function LoginPage() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -43,14 +55,31 @@ export default function LoginPage() {
     );
   }, []);
 
-  const syncSessionCookie = useCallback((accessToken: string | null) => {
-    if (typeof document === 'undefined') return;
-    if (accessToken) {
-      document.cookie = `sb-access-token=${accessToken}; path=/; max-age=604800; SameSite=Lax`;
-    } else {
-      document.cookie = 'sb-access-token=; path=/; max-age=0; SameSite=Lax';
-    }
-  }, []);
+  const syncSessionCookies = useCallback(
+    (accessToken: string | null, userEmail?: string | null) => {
+      if (typeof document === 'undefined') return;
+
+      const isSecure =
+        typeof window !== 'undefined' && window.location.protocol === 'https:';
+      const secureAttr = isSecure ? '; Secure' : '';
+
+      if (accessToken) {
+        document.cookie = `${ACCESS_TOKEN_COOKIE}=${encodeURIComponent(
+          accessToken
+        )}; path=/; max-age=${COOKIE_MAX_AGE}; SameSite=Lax${secureAttr}`;
+
+        if (userEmail) {
+          document.cookie = `${USER_EMAIL_COOKIE}=${encodeURIComponent(
+            userEmail
+          )}; path=/; max-age=${COOKIE_MAX_AGE}; SameSite=Lax${secureAttr}`;
+        }
+      } else {
+        document.cookie = `${ACCESS_TOKEN_COOKIE}=; path=/; max-age=0; SameSite=Lax${secureAttr}`;
+        document.cookie = `${USER_EMAIL_COOKIE}=; path=/; max-age=0; SameSite=Lax${secureAttr}`;
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
@@ -71,7 +100,7 @@ export default function LoginPage() {
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (!isMounted) return;
       if (session) {
-        syncSessionCookie(session.access_token);
+        syncSessionCookies(session.access_token, session.user?.email ?? null);
         broadcastAuthSync('signed_in');
         router.replace('/dashboard');
         router.refresh();
@@ -81,13 +110,22 @@ export default function LoginPage() {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === 'SIGNED_IN' && session) {
-        syncSessionCookie(session.access_token);
-        broadcastAuthSync('signed_in');
-        router.replace('/dashboard');
-        router.refresh();
+      if (!isMounted) return;
+
+      if (
+        (event === 'SIGNED_IN' ||
+          event === 'TOKEN_REFRESHED' ||
+          event === 'INITIAL_SESSION') &&
+        session
+      ) {
+        syncSessionCookies(session.access_token, session.user?.email ?? null);
+        if (event === 'SIGNED_IN') {
+          broadcastAuthSync('signed_in');
+          router.replace('/dashboard');
+          router.refresh();
+        }
       } else if (event === 'SIGNED_OUT') {
-        syncSessionCookie(null);
+        syncSessionCookies(null);
       }
     });
 
@@ -95,7 +133,7 @@ export default function LoginPage() {
       isMounted = false;
       subscription.unsubscribe();
     };
-  }, [broadcastAuthSync, syncSessionCookie, router]);
+  }, [broadcastAuthSync, syncSessionCookies, router]);
 
   const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -118,7 +156,10 @@ export default function LoginPage() {
       }
 
       if (data.session) {
-        syncSessionCookie(data.session.access_token);
+        syncSessionCookies(
+          data.session.access_token,
+          data.session.user?.email ?? email.trim()
+        );
         broadcastAuthSync('signed_in');
         router.replace('/dashboard');
         router.refresh();
@@ -164,7 +205,10 @@ export default function LoginPage() {
         >
           {errorMsg && (
             <div className="flex items-start gap-2.5 p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-xs">
-              <AlertCircle size={15} className="shrink-0 mt-0.5 text-red-400" />
+              <AlertCircle
+                size={15}
+                className="shrink-0 mt-0.5 text-red-400"
+              />
               <span>{errorMsg}</span>
             </div>
           )}
@@ -208,14 +252,31 @@ export default function LoginPage() {
               />
               <input
                 id="password"
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 required
                 autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#121824] border border-[var(--card-border)] text-sm text-white placeholder-slate-400 focus:outline-none focus:border-accent transition-colors"
+                className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-[#121824] border border-[var(--card-border)] text-sm text-white placeholder-slate-400 focus:outline-none focus:border-accent transition-colors"
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={
+                  showPassword
+                    ? 'Sembunyikan kata sandi'
+                    : 'Tampilkan kata sandi'
+                }
+                title={
+                  showPassword
+                    ? 'Sembunyikan kata sandi'
+                    : 'Tampilkan kata sandi'
+                }
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
+              >
+                {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+              </button>
             </div>
           </div>
 
